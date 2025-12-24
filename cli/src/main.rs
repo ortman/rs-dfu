@@ -35,6 +35,7 @@ enum Commands {
         /// product ID (ex: "df11")
         #[clap(short, long, value_parser=hex_u16)]
         product: Option<u16>,
+        sn: Option<String>,
     },
     /// read from device
     Read {
@@ -46,6 +47,7 @@ enum Commands {
         /// product ID (ex: "df11")
         #[clap(short, long, value_parser=hex_u16)]
         product: Option<u16>,
+        sn: Option<String>,
         /// start address (ex: 0x0800000)
         #[clap(short, long, value_parser=maybe_hex::<u32>)]
         start_address: Option<u32>,
@@ -63,6 +65,7 @@ enum Commands {
         /// product ID (ex: "df11")
         #[clap(short, long, value_parser=hex_u16)]
         product: Option<u16>,
+        sn: Option<String>,
         /// start address (ex: 0x0800000)
         #[clap(short, long, value_parser=maybe_hex::<u32>)]
         start_address: Option<u32>,
@@ -78,6 +81,7 @@ enum Commands {
         /// product ID (ex: "df11")
         #[clap(short, long, value_parser=hex_u16)]
         product: Option<u16>,
+        sn: Option<String>,
         /// start address (ex: 0x0800000)
         #[clap(short, long, value_parser=maybe_hex::<u32>)]
         start_address: Option<u32>,
@@ -94,6 +98,7 @@ impl Default for Commands {
         Commands::List {
             vendor: None,
             product: None,
+            sn: None
         }
     }
 }
@@ -112,28 +117,31 @@ fn main() -> ExitCode {
     env_logger::init();
 
     if let Err(err) = match &cli.command.unwrap_or_default() {
-        Commands::List { vendor, product } => {
-            list_dfu_devices(*vendor, *product)
+        Commands::List { vendor, product , sn} => {
+            list_dfu_devices(*vendor, *product, sn.clone())
         }
         Commands::Read {
             file,
             vendor,
             product,
+            sn,
             start_address,
             length,
-        } => read_file(file, vendor, product, start_address, length),
+        } => read_file(file, vendor, product, sn.as_deref(), start_address, length),
         Commands::Write {
             file,
             vendor,
             product,
+            sn,
             start_address,
-        } => write_file(file, vendor, product, start_address),
+        } => write_file(file, vendor, product, sn.as_deref(), start_address),
         Commands::Reboot {
             address,
             vendor,
             product,
+            sn,
             start_address,
-        } => reboot_cmd(address, vendor, product, start_address),
+        } => reboot_cmd(address, vendor, product, sn.as_deref(), start_address),
         Commands::Uf2 { file } => show_uf2(file),
     } {
         eprintln!("Error: {err}");
@@ -146,8 +154,9 @@ fn main() -> ExitCode {
 fn get_dfu_device(
     vid: &Option<u16>,
     pid: &Option<u16>,
+    sn: Option<&str>,
 ) -> Result<DfuDevice, CliError> {
-    let devices = find_dfu_devices(*vid, *pid)?;
+    let devices = find_dfu_devices(*vid, *pid, sn)?;
     if devices.is_empty() {
         return Err(CliError::NoDFUDevice);
     }
@@ -163,10 +172,11 @@ fn read_file(
     file: &PathBuf,
     vid: &Option<u16>,
     pid: &Option<u16>,
+    sn: Option<&str>,
     start_address: &Option<u32>,
     length: &Option<u32>,
 ) -> Result<(), CliError> {
-    let device = get_dfu_device(vid, pid)?;
+    let device = get_dfu_device(vid, pid, sn)?;
     let data = upload(device, *start_address, *length)?;
     fs::write(file, data)?;
     Ok(())
@@ -176,9 +186,10 @@ fn write_file(
     file: &PathBuf,
     vid: &Option<u16>,
     pid: &Option<u16>,
+    sn: Option<&str>,
     start_address: &Option<u32>,
 ) -> Result<(), CliError> {
-    let device = get_dfu_device(vid, pid)?;
+    let device = get_dfu_device(vid, pid, sn)?;
     let data = fs::read(file)?;
     download(&data, device, *start_address)?;
     Ok(())
@@ -188,9 +199,10 @@ fn reboot_cmd(
     address: &u32,
     vid: &Option<u16>,
     pid: &Option<u16>,
+    sn: Option<&str>,
     start_address: &Option<u32>,
 ) -> Result<(), CliError> {
-    let device = get_dfu_device(vid, pid)?;
+    let device = get_dfu_device(vid, pid, sn)?;
     reboot(*address, device, *start_address)?;
     Ok(())
 }

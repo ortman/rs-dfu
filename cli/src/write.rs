@@ -114,6 +114,7 @@ fn reboot(
         let devices = find_dfu_devices(
             Some(device.vendor_id()),
             Some(device.product_id()),
+            device.serial_number(),
         )?;
         if !devices.is_empty() {
             println!("Device reconnected");

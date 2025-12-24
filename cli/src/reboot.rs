@@ -18,7 +18,7 @@ pub(crate) fn reboot(
 
     println!("Reconnecting...");
     let start = Instant::now();
-    let connection = reconnect(dev_info.vendor_id(), dev_info.product_id())?;
+    let connection = reconnect(dev_info.vendor_id(), dev_info.product_id(), dev_info.serial_number())?;
     let status = connection.get_status()?;
     println!("Reconnected in {:?}", start.elapsed());
 
@@ -26,10 +26,10 @@ pub(crate) fn reboot(
     Ok(())
 }
 
-fn reconnect(vid: u16, pid: u16) -> Result<DfuConnection, DfuError> {
+fn reconnect(vid: u16, pid: u16, sn: Option<&str>) -> Result<DfuConnection, DfuError> {
     let start = Instant::now();
     loop {
-        let devices = find_dfu_devices(Some(vid), Some(pid))?;
+        let devices = find_dfu_devices(Some(vid), Some(pid), sn)?;
         if !devices.is_empty() {
             return devices[0].connect(0, 0);
         }

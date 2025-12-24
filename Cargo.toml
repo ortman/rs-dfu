@@ -23,5 +23,8 @@ cxx-build = "1.0"
 [profile.release]
 strip = true
 
+[profile.dev]
+debug = true
+
 [lib]
 crate-type = ["staticlib"]

@@ -7,6 +7,7 @@ mod ffi {
         vendor_id: u16,
         product_id: u16,
         product_string: String,
+        serial_number: String,
     }
 
     struct MemorySegment {
@@ -26,6 +27,7 @@ mod ffi {
 
         fn with_vendor_id(&mut self, vid: u16);
         fn with_product_id(&mut self, pid: u16);
+        fn with_serial_number(&mut self, sn: String);
         fn find_devices(&self) -> Result<Vec<DfuDevice>>;
     }
 
@@ -60,7 +62,7 @@ mod ffi {
         type DfuInterface;
 
         fn name(&self) -> String;
-        fn interface(&self) -> u8;
+        fn dfu_interface(&self) -> u8;
         fn alt_setting(&self) -> u8;
         fn segments(&self) -> Vec<MemorySegment>;
     }
@@ -111,6 +113,7 @@ mod ffi {
 pub struct DfuDeviceFilter {
     vid: Option<u16>,
     pid: Option<u16>,
+    sn: Option<String>,
 }
 
 pub struct DfuDevice {
@@ -145,8 +148,12 @@ impl DfuDeviceFilter {
         self.pid.replace(pid);
     }
 
+    fn with_serial_number(&mut self, sn: String) {
+        self.sn.replace(sn);
+    }
+
     fn find_devices(&self) -> Result<Vec<DfuDevice>, dfu::DfuError> {
-        dfu::find_dfu_devices(self.vid, self.pid)
+        dfu::find_dfu_devices(self.vid, self.pid, self.sn.as_deref())
             .map(|devices| devices.into_iter().map(DfuDevice::new).collect())
     }
 }
@@ -161,6 +168,7 @@ impl DfuDevice {
             vendor_id: self.inner.vendor_id(),
             product_id: self.inner.product_id(),
             product_string: self.inner.product_string().unwrap_or("").into(),
+            serial_number: self.inner.serial_number().unwrap_or("").into(),
         }
     }
 
@@ -241,6 +249,7 @@ impl DfuDevice {
         let devices = dfu::find_dfu_devices(
             Some(self.inner.vendor_id()),
             Some(self.inner.product_id()),
+            self.inner.serial_number(),
         )?;
         Ok(if !devices.is_empty() {
             self.inner = devices.into_iter().next().unwrap();
@@ -265,7 +274,7 @@ impl DfuInterface {
         self.inner.layout().name.clone()
     }
 
-    fn interface(&self) -> u8 {
+    fn dfu_interface(&self) -> u8 {
         self.inner.interface()
     }
 

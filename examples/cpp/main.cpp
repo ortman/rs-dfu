@@ -20,10 +20,10 @@ void print_devices(const Vec<DfuDevice> &devices) {
     auto dev_info = device.device_info();
     fmt::print("{:#06x}:{:#06x}: {} ({:#010x})\n", dev_info.vendor_id,
                dev_info.product_id, dev_info.product_string.c_str(),
-               device.default_start_address());
+               dev_info.serial_number.c_str(), device.default_start_address());
 
     for (const auto &interface : device.interfaces()) {
-      fmt::print("  {}:{}: {}\n", interface.interface(),
+      fmt::print("  {}:{}: {}\n", interface.dfu_interface(),
                  interface.alt_setting(), interface.name().c_str());
       for (const auto &segment : interface.segments()) {
         fmt::print("    {:#010x} -> {:#010x}\n", segment.start_addr,

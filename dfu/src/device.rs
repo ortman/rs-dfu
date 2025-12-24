@@ -79,6 +79,10 @@ impl DfuDevice {
         self.dev.product_string()
     }
 
+    pub fn serial_number(&self) -> Option<&str> {
+        self.dev.serial_number()
+    }
+
     pub fn device_version(&self) -> String {
         bcd_version_string(self.dev.device_version())
     }
@@ -165,12 +169,14 @@ fn is_dfu_device(dev: &nusb::DeviceInfo) -> bool {
 pub fn find_dfu_devices(
     vid: Option<u16>,
     pid: Option<u16>,
+    sn: Option<&str>,
 ) -> Result<Vec<DfuDevice>, DfuError> {
     let devices: Vec<nusb::DeviceInfo> = nusb::list_devices()
         .wait()?
         .filter(|dev| {
             vid.is_none_or(|id| dev.vendor_id() == id)
                 && pid.is_none_or(|id| dev.product_id() == id)
+                && sn.clone().is_none_or(|id| dev.serial_number().unwrap_or("") == id)
         })
         .filter(is_dfu_device)
         .collect();
