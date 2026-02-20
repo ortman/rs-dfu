@@ -62,7 +62,7 @@ mod ffi {
         type DfuInterface;
 
         fn name(&self) -> String;
-        fn dfu_interface(&self) -> u8;
+        fn interface_nr(&self) -> u8;
         fn alt_setting(&self) -> u8;
         fn segments(&self) -> Vec<MemorySegment>;
     }
@@ -274,7 +274,7 @@ impl DfuInterface {
         self.inner.layout().name.clone()
     }
 
-    fn dfu_interface(&self) -> u8 {
+    fn interface_nr(&self) -> u8 {
         self.inner.interface()
     }
 
