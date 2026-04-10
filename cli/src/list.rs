@@ -40,13 +40,15 @@ fn print_segment(prefix: &str, segment: &DfuMemSegment) {
 fn print_devices(devices: &Vec<DfuDevice>) {
     for device in devices {
         println!(
-            "Bus {} Device {:03}: ID {:04x}:{:04x} (ver={}, dfuse={}) sn:{}",
+            "Bus {} Device {:03}: ID {:04x}:{:04x} (ver={}, dfuse={}) manufacturer:{}, product:{}, sn:{}",
             device.bus_id(),
             device.device_address(),
             device.vendor_id(),
             device.product_id(),
             device.device_version(),
             device.is_dfuse(),
+            device.manufacturer_string().unwrap_or_default(),
+            device.product_string().unwrap_or(""),
             device.serial_number().unwrap_or(""),
         );
 

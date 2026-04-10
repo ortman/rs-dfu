@@ -7,6 +7,7 @@ mod ffi {
         vendor_id: u16,
         product_id: u16,
         product_string: String,
+        manufacturer_string: String,
         serial_number: String,
     }
 
@@ -80,8 +81,10 @@ mod ffi {
 
         fn get_erase_pages(&self) -> Vec<u32>;
         fn get_transfer_size(&self) -> u16;
+        fn reset_state(&self) -> Result<()>;
         fn page_erase(&self, addr: u32) -> Result<()>;
         fn download(&self, addr: u32, data: &[u8]) -> Result<()>;
+        fn leave(&self) -> Result<()>;
     }
 
     extern "Rust" {
@@ -125,14 +128,20 @@ pub struct DfuInterface {
 }
 
 pub struct DfuUpload {
-    connection: dfu::DfuConnection,
+    device: dfu::DfuDevice,
+    interface_nr: u8,
+    alt_setting: u8,
     length: u32,
     block_nr: u16,
+    transfer_size: u16,
 }
 
 pub struct DfuDownload {
-    connection: dfu::DfuConnection,
+    device: dfu::DfuDevice,
+    interface_nr: u8,
+    alt_setting: u8,
     erase_pages: Vec<u32>,
+    transfer_size: u16,
 }
 
 impl DfuDeviceFilter {
@@ -168,6 +177,7 @@ impl DfuDevice {
             vendor_id: self.inner.vendor_id(),
             product_id: self.inner.product_id(),
             product_string: self.inner.product_string().unwrap_or("").into(),
+            manufacturer_string: self.inner.manufacturer_string().unwrap_or_default(),
             serial_number: self.inner.serial_number().unwrap_or("").into(),
         }
     }
@@ -208,13 +218,18 @@ impl DfuDevice {
         let end_address =
             end_address.unwrap_or(segments.last().unwrap().end_addr() - 1);
         let length = end_address - start_address + 1;
-        let connection =
+        let temp_connection =
             self.inner.connect(intf.interface(), intf.alt_setting())?;
+        let transfer_size = temp_connection.transfer_size();
+        drop(temp_connection);
 
         Ok(Box::new(DfuUpload {
-            connection,
+            device: self.inner.clone(),
+            interface_nr: intf.interface(),
+            alt_setting: intf.alt_setting(),
             length,
             block_nr: 0,
+            transfer_size,
         }))
     }
 
@@ -227,11 +242,17 @@ impl DfuDevice {
             .inner
             .find_interface(start_address, Some(end_address))?;
         let erase_pages = intf.get_erase_pages(start_address, end_address);
-        let connection =
+        let temp_connection =
             self.inner.connect(intf.interface(), intf.alt_setting())?;
+        let transfer_size = temp_connection.transfer_size();
+        drop(temp_connection);
+        
         Ok(Box::new(DfuDownload {
-            connection,
+            device: self.inner.clone(),
+            interface_nr: intf.interface(),
+            alt_setting: intf.alt_setting(),
             erase_pages,
+            transfer_size,
         }))
     }
 
@@ -294,7 +315,7 @@ impl DfuInterface {
 
 impl DfuUpload {
     fn get_transfer_size(&self) -> u16 {
-        self.connection.transfer_size()
+        self.transfer_size
     }
 
     fn get_length(&self) -> u32 {
@@ -302,9 +323,11 @@ impl DfuUpload {
     }
 
     fn upload(&mut self, length: u16) -> Result<Vec<u8>, dfu::DfuError> {
-        let data = self.connection.upload(self.block_nr, length)?;
+        let connection = self.device.connect(self.interface_nr, self.alt_setting)?;
+        let data = connection.upload(self.block_nr, length);
+        drop(connection);
         self.block_nr += 1;
-        Ok(data)
+        data
     }
 }
 
@@ -314,15 +337,35 @@ impl DfuDownload {
     }
 
     fn get_transfer_size(self: &DfuDownload) -> u16 {
-        self.connection.transfer_size()
+        self.transfer_size
+    }
+
+    fn reset_state(&self) -> Result<(), dfu::DfuError> {
+        let connection = self.device.connect(0, 0)?;
+        let result = connection.reset_state();
+        drop(connection);
+        result
     }
 
     fn page_erase(&self, addr: u32) -> Result<(), dfu::DfuError> {
-        self.connection.dfuse_page_erase(addr)
+        let connection = self.device.connect(self.interface_nr, self.alt_setting)?;
+        let result = connection.dfuse_page_erase(addr);
+        drop(connection);
+        result
     }
 
     fn download(&self, addr: u32, data: &[u8]) -> Result<(), dfu::DfuError> {
-        self.connection.download(addr, data)
+        let connection = self.device.connect(self.interface_nr, self.alt_setting)?;
+        let result = connection.download(addr, data);
+        drop(connection);
+        result
+    }
+
+    fn leave(&self) -> Result<(), dfu::DfuError> {
+        let connection = self.device.connect(0, 0)?;
+        let result = connection.leave();
+        drop(connection);
+        result
     }
 }
 

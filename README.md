@@ -133,9 +133,11 @@ void print_devices(const Vec<DfuDevice> &devices)
 {
     for (const auto &device : devices) {
         auto dev_info = device.device_info();
-        printf("%04x:%04x: %s (0x%08x)\n",
+        printf("%04x:%04x:%s %s:%s (0x%08x)\n",
                dev_info.vendor_id,
                dev_info.product_id,
+               dev_info.serial_number.c_str(),
+               dev_info.manufacturer_string.c_str(),
                dev_info.product_string.c_str(),
                device.default_start_address());
     }

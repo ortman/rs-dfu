@@ -18,9 +18,10 @@ using ::rust::Vec;
 void print_devices(const Vec<DfuDevice> &devices) {
   for (const auto &device : devices) {
     auto dev_info = device.device_info();
-    fmt::print("{:#06x}:{:#06x}: {} ({:#010x})\n", dev_info.vendor_id,
-               dev_info.product_id, dev_info.product_string.c_str(),
-               dev_info.serial_number.c_str(), device.default_start_address());
+    fmt::print("{:#06x}:{:#06x}:{} {}:{} ({:#010x})\n", dev_info.vendor_id, dev_info.product_id,
+               dev_info.serial_number.c_str(),
+               dev_info.manufacturer_string.c_str(), dev_info.product_string.c_str(),
+               device.default_start_address());
 
     for (const auto &interface : device.interfaces()) {
       fmt::print("  {}:{}: {}\n", interface.interface_nr(),

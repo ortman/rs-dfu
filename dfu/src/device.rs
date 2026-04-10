@@ -1,3 +1,5 @@
+use std::num::NonZeroU8;
+
 use nusb::{self, MaybeFuture};
 
 use crate::{DfuConnection, DfuError, descriptor::*, interface::*};
@@ -6,6 +8,7 @@ const DFU_CLASS: u8 = 0xFE;
 const DFU_SUBCLASS: u8 = 0x1;
 
 /// DFU device representation
+#[derive(Clone)]
 pub struct DfuDevice {
     dev: nusb::DeviceInfo,
     interfaces: Vec<DfuInterface>,
@@ -77,6 +80,10 @@ impl DfuDevice {
 
     pub fn product_string(&self) -> Option<&str> {
         self.dev.product_string()
+    }
+
+    pub fn manufacturer_string(&self) -> Option<String> {
+        read_device_string_descriptor(&self.dev, |dev_desc| dev_desc.manufacturer_string_index())
     }
 
     pub fn serial_number(&self) -> Option<&str> {
@@ -193,6 +200,23 @@ fn bcd_version_string(bcd_version: u16) -> String {
     let major = ((bcd_version >> 12) & 0xF) * 10 + ((bcd_version >> 8) & 0xF);
     let minor = ((bcd_version >> 4) & 0xF) * 10 + (bcd_version & 0xF);
     format!("{}.{:02}", major, minor)
+}
+
+fn read_device_string_descriptor(
+    dev_info: &nusb::DeviceInfo,
+    index_fn: impl Fn(&nusb::descriptors::DeviceDescriptor) -> Option<NonZeroU8>,
+) -> Option<String> {
+    let device = dev_info.open().wait().ok()?;
+    let dev_desc = device.device_descriptor();
+    let lang_id = nusb::descriptors::language_id::US_ENGLISH;
+
+    if let Some(idx) = index_fn(&dev_desc) {
+        return device
+            .get_string_descriptor(idx, lang_id, crate::DEFAULT_TIMEOUT)
+            .wait()
+            .ok();
+    }
+    None
 }
 
 #[cfg(test)]
