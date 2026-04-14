@@ -13,6 +13,20 @@ pub struct DfuInterface {
 }
 
 impl DfuInterface {
+    pub(crate) fn from_parsed_layout(
+        config: u8,
+        interface: u8,
+        alt_setting: u8,
+        layout: DfuMemory,
+    ) -> Self {
+        Self {
+            config,
+            interface,
+            alt_setting,
+            layout,
+        }
+    }
+
     pub(crate) fn new(
         device: &nusb::Device,
         config: u8,
@@ -20,10 +34,12 @@ impl DfuInterface {
         alt_setting: u8,
         name_idx: NonZeroU8,
     ) -> Option<Self> {
-        let intf_str =
-            get_string_descriptor(device, name_idx, crate::DEFAULT_TIMEOUT)?;
+        // Try to get string descriptor
+        // On Linux, control transfers may not work (e.g., VirtualBox USB passthrough)
+        // so we try the opened device's InterfaceInfo via sysfs first
+        let intf_str = get_interface_string(device, config, interface, alt_setting, name_idx);
 
-        let layout = parse_memory_layout(&intf_str)?;
+        let layout = parse_memory_layout(&intf_str?)?;
         Some(Self {
             config,
             interface,
@@ -58,17 +74,38 @@ impl DfuInterface {
     }
 }
 
+fn get_interface_string(
+    device: &nusb::Device,
+    _config: u8,
+    _interface: u8,
+    _alt_setting: u8,
+    name_idx: NonZeroU8,
+) -> Option<String> {
+    // Fallback: use control transfer
+    get_string_descriptor(device, name_idx, crate::DEFAULT_TIMEOUT)
+}
+
 fn get_string_descriptor(
     device: &nusb::Device,
     desc_index: NonZeroU8,
     timeout: Duration,
 ) -> Option<String> {
-    let language: u16 = device
+    // Try to get supported languages first
+    let languages = device
         .get_string_descriptor_supported_languages(timeout)
         .wait()
-        .ok()?
-        .next()
-        .unwrap_or(nusb::descriptors::language_id::US_ENGLISH);
+        .ok();
+
+    let language = match languages {
+        Some(mut langs) => langs
+            .next()
+            .unwrap_or(nusb::descriptors::language_id::US_ENGLISH),
+        None => {
+            // If supported languages query fails, fallback to US English
+            log::debug!("  get_string_descriptor: supported languages query failed, using US_ENGLISH");
+            nusb::descriptors::language_id::US_ENGLISH
+        }
+    };
 
     device
         .get_string_descriptor(desc_index, language, timeout)

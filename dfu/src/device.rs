@@ -19,6 +19,63 @@ impl DfuDevice {
         device: nusb::DeviceInfo,
     ) -> Result<Option<Self>, DfuError> {
         let open_dev: nusb::Device = device.open().wait()?;
+        
+        // On Linux, try to get interface string from sysfs via InterfaceInfo
+        // This avoids control transfers which may fail in some environments
+        // (e.g., VirtualBox USB passthrough)
+        #[cfg(target_os = "linux")]
+        {
+            // Get the DFU interface string from sysfs
+            let dfu_interface_str = device
+                .interfaces()
+                .find(|intf_info| {
+                    intf_info.class() == DFU_CLASS && intf_info.subclass() == DFU_SUBCLASS
+                })
+                .and_then(|intf_info| {
+                    intf_info.interface_string()
+                });
+            
+            // If we got the string from sysfs, use it for all alternate settings
+            if let Some(layout_str) = dfu_interface_str {
+                if let Some(layout) = crate::memory::parse_memory_layout(layout_str) {
+                    // Get all alternate settings from the opened device
+                    let dfu_interfaces: Vec<DfuInterface> = open_dev
+                        .configurations()
+                        .flat_map({
+                            let layout = layout.clone();
+                            move |configuration| {
+                            let config = configuration.configuration_value();
+                            let layout = layout.clone();
+                            configuration.interface_alt_settings().filter_map(
+                                move |alt_setting| {
+                                    if alt_setting.class() != DFU_CLASS
+                                        || alt_setting.subclass() != DFU_SUBCLASS
+                                    {
+                                        None
+                                    } else {
+                                        Some(DfuInterface::from_parsed_layout(
+                                            config,
+                                            alt_setting.interface_number(),
+                                            alt_setting.alternate_setting(),
+                                            layout.clone(),
+                                        ))
+                                    }
+                                },
+                            )
+                        }})
+                        .collect();
+
+                    if !dfu_interfaces.is_empty() {
+                        return Ok(Some(DfuDevice {
+                            dev: device,
+                            interfaces: dfu_interfaces,
+                        }));
+                    }
+                }
+            }
+            // If sysfs didn't provide interfaces, fall through to original method
+        }
+        
         let dfu_interfaces: Vec<DfuInterface> = open_dev
             .configurations()
             .flat_map(|configuration| {
@@ -157,9 +214,9 @@ impl DfuDevice {
     ) -> Result<DfuConnection, DfuError> {
         let xfer_size = self.dfu_descriptor()?.transfer_size();
         let dev = self.open()?;
-        let interface = dev.claim_interface(interface).wait()?;
-        interface.set_alt_setting(alt_setting).wait()?;
-        Ok(DfuConnection::new(interface, xfer_size))
+        let intf = dev.claim_interface(interface).wait()?;
+        intf.set_alt_setting(alt_setting).wait()?;
+        Ok(DfuConnection::new(intf, xfer_size))
     }
 }
 

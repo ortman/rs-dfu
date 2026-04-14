@@ -214,6 +214,28 @@ You can either:
 - use the generic WinUSB driver (see [here](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation#installing-winusb-by-specifying-the-system-provided-device-class))
 - or use [Zadig](https://github.com/pbatard/libwdi/releases)
 
+**On Linux**, if your device is not detected:
+
+1. **Ensure proper udev rules are installed**:
+   ```bash
+   # Create udev rule for DFU devices
+   sudo tee /etc/udev/rules.d/50-dfu.rules << 'EOF'
+   SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="df11", MODE="0666", TAG+="uaccess"
+   EOF
+   
+   # Reload rules and reconnect device
+   sudo udevadm control --reload-rules
+   sudo udevadm trigger
+   ```
+   Then unplug and replug your DFU device.
+
+2. **VirtualBox limitations**: If you're running Linux in a VirtualBox VM, be aware that
+   VirtualBox USB passthrough **does not support USB control transfers**, which are
+   required for DFU communication. The device may be detected and listed, but actual
+   read/write operations will fail with timeout errors (errno 110).
+   
+   **Solution**: Use a native Linux installation or bare metal hardware for DFU operations.
+
 **On macOS**, you might experience the annoying user confirmation dialog when connecting
 a device the first, or maybe even every time. This behaviour can be configured in *System Settings*
 (see [here](https://support.apple.com/en-gb/102282)).
